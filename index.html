@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>1500m 目標タイム予測（スマホ最適化）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+  <style>
+    :root {
+      --gap: clamp(12px, 2.5vw, 20px);
+      --font-base: clamp(16px, 2.6vw, 18px);
+      --font-lg: clamp(18px, 3.8vw, 24px);
+      --card-w: min(680px, 94vw);
+      --tap-size: 48px; /* iOS/Android 推奨 44px+ */
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans JP', sans-serif;
+      font-size: var(--font-base);
+      line-height: 1.6;
+      background: #fafafa;
+      color: #111;
+      display: grid;
+      place-items: start center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .wrap {
+      width: var(--card-w);
+      margin: 24px auto;
+      padding: calc(var(--gap) * 1.25);
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.06);
+    }
+    header h1 {
+      margin: 0 0 .4rem;
+      font-size: var(--font-lg);
+      letter-spacing: .02em;
+    }
+    header p { margin: 0 0 var(--gap); color: #444; }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-rows: auto auto;
+      gap: var(--gap);
+      align-items: end;
+    }
+    @media (max-width: 560px) {
+      .controls {
+        grid-template-columns: 1fr;
+      }
+      button, input, .inline { width: 100%; }
+    }
+    label { display: block; font-weight: 600; margin-bottom: .25rem; }
+    .inline { display: flex; align-items: center; gap: .4rem; }
+    input[type="number"] {
+      width: 100%;
+      appearance: textfield;
+      -moz-appearance: textfield;
+      padding: .8rem 1rem;
+      font-size: 1em;
+      line-height: 1;
+      border: 1px solid #d6d6d6;
+      border-radius: 12px;
+      min-height: var(--tap-size);
+      background: #fff;
+    }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    button {
+      padding: .9rem 1.2rem;
+      font-size: 1em;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      min-height: var(--tap-size);
+      cursor: pointer;
+      background: #1263ff;
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(18,99,255,.2);
+      transition: transform .05s ease;
+      touch-action: manipulation;
+    }
+    button:active { transform: translateY(1px); }
+    .result {
+      margin-top: var(--gap);
+      font-size: clamp(18px, 4.2vw, 28px);
+      font-weight: 700;
+      color: #0a7a32;
+      word-break: keep-all;
+    }
+    .tips {
+      margin-top: .5rem;
+      color: #666;
+      font-size: .95em;
+    }
+    @media (prefers-color-scheme: dark) {
+      body { background:#0e0f12; color:#eee; }
+      .wrap { background:#16181d; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+      input[type="number"] { background:#121318; color:#f3f3f3; border-color:#2a2d36; }
+      button { background:#3a7bff; }
+      .result { color:#4bd27a; }
+      .tips { color:#a9b0bd; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap" role="main">
+    <header>
+      <h1>300mタイム → 1500m 目標タイム</h1>
+      <p>小数第1位まで半角数字で入力してください（例：<strong>45.3</strong>）。</p>
+    </header>
+
+    <section class="controls" aria-label="入力フォーム">
+      <div>
+        <label for="inputTime">300mのタイム（秒）</label>
+        <div class="inline">
+          <input id="inputTime" type="number" inputmode="decimal" step="0.1" placeholder="例：45.3" autocomplete="off" />
+          <span>秒</span>
+        </div>
+        <div class="tips" id="rangeTip"></div>
+      </div>
+      <div>
+        <button id="predictBtn" type="button">予測する</button>
+      </div>
+    </section>
+
+    <output id="result" class="result" role="status" aria-live="polite"></output>
+  </main>
+
+  <script>
+    // === 既存データ（差し替え済みデータを維持） ===
+    
+    const data300 = [33.9,34.1,34.2,34.4,34.5,34.7,34.8,34.9,35.1,35.2,35.4,35.5,35.7,35.8,36.0,36.1,36.3,36.4,36.5,36.7,36.8,37.0,37.1,37.3,37.4,37.6,37.7,37.9,38.0,38.1,38.3,38.4,38.6,38.7,38.9,39.0,39.2,39.3,39.5,39.6,39.7,39.9,40.0,40.2,40.3,40.5,40.6,40.8,40.9,41.1,41.2,41.3,41.5,41.6,41.8,41.9,42.1,42.2,42.4,42.5,42.7,42.8,42.9,43.1,43.2,43.4,43.5,43.7,43.8,44.0,44.1,44.3,44.4,44.5,44.7,44.8,45.0,45.1,45.3,45.4,45.6,45.7,45.8,46.0,46.1,46.3,46.4,46.6,46.7,46.9,47.0,47.2,47.3,47.4,47.6,47.7,47.9,48.0,48.2,48.3,48.5,48.6,48.8,48.9,49.1,49.2,49.4,49.5,49.7,49.8,50.0,50.1,50.3,50.4,50.5,50.7,50.8,51.0,51.1,51.3,51.4,51.6,51.7,51.9,52.0,52.2,52.3,52.4,52.6,52.7,52.9,53.0,53.2,53.3,53.5,53.6,53.8,53.9,54.1,54.2,54.3,54.5,54.6,54.8,54.9,55.1,55.2,55.4,55.5,55.7,55.8,56.0,56.1,56.2,56.4,56.5,56.7,56.8,57.0,57.1,57.3,57.4,57.6,57.7,57.9,58.0,58.1,58.3,58.4,58.6,58.7,58.9,59.0,59.2,59.3,59.5,59.6,59.8,59.9,60.0,60.2,60.3,60.5,60.6,60.8,60.9,61.1,61.2,61.4,61.5,61.7,61.8,62.0,62.1,62.3,62.4,62.5,62.7,62.8,63.0];
+    const data1500 = [214.6,215.5,216.3,217.2,218.1,219.0,219.8,220.7,221.6,222.5,223.3,224.2,225.1,226.0,226.8,227.7,228.6,229.5,230.3,231.2,232.1,233.0,233.8,234.7,235.6,236.5,237.3,238.2,239.1,239.9,240.8,241.7,242.6,243.4,244.3,245.2,246.0,246.9,247.8,248.7,249.5,250.4,251.3,252.1,253.0,253.9,254.7,255.6,256.5,257.3,258.2,259.0,259.9,260.8,261.6,262.5,263.4,264.2,265.1,265.9,266.8,267.6,268.5,269.4,270.2,271.1,271.9,272.8,273.6,274.5,275.3,276.2,277.1,277.9,278.8,279.6,280.5,281.3,282.2,283.0,283.9,284.7,285.6,286.4,287.3,288.1,289.0,289.8,290.7,291.5,292.4,293.3,294.1,295.0,295.8,296.7,297.5,298.4,299.2,300.1,301.1,301.9,302.8,303.6,304.5,305.3,306.2,307.0,307.9,308.7,309.6,310.4,311.3,312.1,313.0,313.8,314.7,315.5,316.4,317.2,318.1,318.9,319.7,320.6,321.4,322.3,323.1,324.0,324.8,325.7,326.5,327.3,328.2,329.0,329.9,330.7,331.5,332.4,333.2,334.1,334.9,335.7,336.6,337.4,338.3,339.1,339.9,340.8,341.6,342.5,343.3,344.1,345.0,345.8,346.6,347.5,348.3,349.2,350.0,350.8,351.7,352.5,353.3,354.2,355.0,355.8,356.7,357.5,358.3,359.2,360.0,360.8,361.7,362.5,363.3,364.2,365.0,365.8,366.6,367.5,368.3,369.1,370.0,370.8,371.6,372.5,373.3,374.1,374.9,375.8,376.6,377.4,378.2,379.1,379.9,380.7,381.5,382.4,383.2,384.0];
+
+    function predictTime() {
+      const val = document.getElementById("inputTime").value;
+      let x = Number(val);
+      if (!Number.isFinite(x)) return msg("有効なタイムを入力してください。");
+      x = Math.round(x * 10) / 10;
+
+      const key = x.toFixed(1);
+      for (let i = 0; i < data300.length; i++) {
+        if (key === data300[i].toFixed(1)) return display(data1500[i]);
+      }
+      for (let i = 0; i < data300.length - 1; i++) {
+        const x0 = data300[i], x1 = data300[i + 1];
+        if (x > x0 && x < x1) {
+          const t = (x - x0) / (x1 - x0);
+          const y = data1500[i] + (data1500[i + 1] - data1500[i]) * t;
+          return display(y);
+        }
+      }
+      if (x <= data300[0]) {
+        const t = (x - data300[0]) / (data300[1] - data300[0]);
+        return display(data1500[0] + (data1500[1] - data1500[0]) * t);
+      }
+      if (x >= data300[data300.length - 1]) {
+        const n = data300.length;
+        const t = (x - data300[n - 2]) / (data300[n - 1] - data300[n - 2]);
+        return display(data1500[n - 2] + (data1500[n - 1] - data1500[n - 2]) * t);
+      }
+      msg("計算できませんでした。");
+    }
+
+    function msg(t) { document.getElementById("result").textContent = t; }
+    function display(sec) {
+      if (!Number.isFinite(sec)) return msg("計算できませんでした。");
+      const m = Math.floor(sec / 60);
+      const s = (sec % 60).toFixed(1).padStart(4, "0");
+      msg(`1500mの目標タイムは {m}分{s}秒 です。`.replace("{m}", m).replace("{s}", s));
+    }
+  
+
+    // 入力範囲のヒント表示
+    const minX = data300[0].toFixed(1);
+    const maxX = data300[data300.length - 1].toFixed(1);
+    document.getElementById("rangeTip").textContent = `入力範囲：${minX} 〜 ${maxX} 秒`;
+    const input = document.getElementById("inputTime");
+    input.min = minX; input.max = maxX;
+
+    // 予測ボタンのイベント
+    document.getElementById("predictBtn").addEventListener("click", predictTime);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") predictTime(); });
+
+    function predictTime() {
+      const val = input.value;
+      let x = Number(val);
+      if (!Number.isFinite(x)) return msg("有効なタイムを入力してください。");
+      x = Math.round(x * 10) / 10;
+
+      const key = x.toFixed(1);
+      for (let i = 0; i < data300.length; i++) {
+        if (key === data300[i].toFixed(1)) return display(data1500[i]);
+      }
+      for (let i = 0; i < data300.length - 1; i++) {
+        const x0 = data300[i], x1 = data300[i + 1];
+        if (x > x0 && x < x1) {
+          const t = (x - x0) / (x1 - x0);
+          const y = data1500[i] + (data1500[i + 1] - data1500[i]) * t;
+          return display(y);
+        }
+      }
+      if (x <= data300[0]) {
+        const t = (x - data300[0]) / (data300[1] - data300[0]);
+        return display(data1500[0] + (data1500[1] - data1500[0]) * t);
+      }
+      if (x >= data300[data300.length - 1]) {
+        const n = data300.length;
+        const t = (x - data300[n - 2]) / (data300[n - 1] - data300[n - 2]);
+        return display(data1500[n - 2] + (data1500[n - 1] - data1500[n - 2]) * t);
+      }
+      msg("計算できませんでした。");
+    }
+
+    function msg(t) { document.getElementById("result").textContent = t; }
+    function display(sec) {
+      if (!Number.isFinite(sec)) return msg("計算できませんでした。");
+      const m = Math.floor(sec / 60);
+      const s = (sec % 60).toFixed(1).padStart(4, "0");
+      msg(`1500mの目標タイムは ${m}分${s}秒`);
+    }
+  </script>
+</body>
+</html>
